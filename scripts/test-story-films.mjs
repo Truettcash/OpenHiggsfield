@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {mock} from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import http from 'node:http';
 import {mkdtemp,writeFile,mkdir,readFile} from 'node:fs/promises';
@@ -6,6 +7,14 @@ import os from 'node:os';import path from 'node:path';import {randomBytes,random
 import {createStoryFilms,starterPlan,filmEstimate} from '../deploy/story/films.mjs';
 import {createStoryStore} from '../deploy/story/api.mjs';import {newStory} from '../deploy/story/domain.mjs';import {seal} from '../deploy/beta/vault.mjs';
 const isFal=process.argv.includes('--fal');const optionId=process.argv.includes('--recommended')?'recommended':process.argv.includes('--budget')?'budget':'seedance';const h3=optionId!=='seedance';
+// The mocked generation run uses the date of the checked-in price fixture.
+const priceFixtureDate = Date.parse('2026-09-25T00:00:00Z');
+assert.throws(
+  () => filmEstimate(priceFixtureDate + 31 * 86_400_000, 'fal', 'recommended'),
+  /price needs to be refreshed/,
+);
+mock.timers.enable({apis: ['Date'], now: priceFixtureDate});
+
 const db=new DatabaseSync(':memory:'),dir=await mkdtemp(path.join(os.tmpdir(),'story-film-test-')),master=randomBytes(32);await writeFile(path.join(dir,'studio-master.key'),master);
 db.exec('CREATE TABLE studio_credentials(workspace_id TEXT,provider TEXT,cipher TEXT,updated_at INTEGER,PRIMARY KEY(workspace_id,provider))');db.prepare('INSERT INTO studio_credentials VALUES(?,?,?,?)').run('alpha','higgsfield',seal({key:'test-key-id',secret:'test-secret'},master,'alpha','higgsfield'),Date.now());
 db.prepare('INSERT INTO studio_credentials VALUES(?,?,?,?)').run('alpha','fal',seal({key:'fake-fal-key'},master,'alpha','fal'),Date.now());
